@@ -1,0 +1,10 @@
+{
+	"name": "mcv-deadline-alerts",
+	"main": "src/index.js",
+	"compatibility_date": "2026-10-23",
+	"workers_dev": true,
+	// Cron times are UTC; every 5 minutes means an alert is at most about 5 minutes late.
+	"triggers": { "crons": ["*/5 * * * *"] },
+	// `mcv-mcp --deploy-alerts` fills in the id. It is not a secret.
+	"kv_namespaces": [{ "binding": "DEADLINES", "id": "YOUR_KV_NAMESPACE_ID" }]
+}

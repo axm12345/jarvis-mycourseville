@@ -1,8 +1,25 @@
+# Secrets and sign-in data
 .env
-*.db
-*.db-journal
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
 cookies.json
+*.pem
+*.key
+
+# Your course data: snapshot database, logs, downloaded files
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.log
 downloads/
+
+# Python
 __pycache__/
 *.py[cod]
 .venv/
@@ -10,3 +27,12 @@ __pycache__/
 dist/
 build/
 *.egg-info/
+
+# Cloudflare Worker
+node_modules/
+.wrangler/
+
+# Local tools
+.claude/
+.vscode/
+graphify-out/

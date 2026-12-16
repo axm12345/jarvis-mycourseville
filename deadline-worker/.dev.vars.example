@@ -1,0 +1,15 @@
+# Only needed to run the worker on your own computer with `npx wrangler dev`.
+# Copy to .dev.vars and fill in. .dev.vars is gitignored - never commit it.
+# For the real worker, `mcv-mcp --deploy-alerts` creates and uploads all of these for you.
+
+# From @BotFather on Telegram
+TELEGRAM_BOT_TOKEN=your-telegram-bot-token
+TELEGRAM_CHAT_ID=your-telegram-chat-id
+
+# Long random strings. The watcher uses the first one to upload deadlines,
+# and the second is part of the private connector address.
+UPLOAD_TOKEN=your-random-upload-token
+MCP_TOKEN=your-random-connector-token
+
+# 32 random bytes in base64. Encrypts the stored myCourseVille session.
+SESSION_KEY=your-base64-32-byte-key

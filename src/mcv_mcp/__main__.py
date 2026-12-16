@@ -44,6 +44,49 @@ def _selftest(full: bool) -> int:
     return 0 if result.get("ok") else 1
 
 
+def _set_password() -> int:
+    """Store the MCV password in the OS keychain, read from a hidden prompt."""
+    import getpass
+    import os
+
+    import keyring
+    from dotenv import load_dotenv
+
+    from .config import KEYRING_SERVICE
+
+    load_dotenv(override=False)
+    username = os.environ.get("MCV_USERNAME", "").strip() or input("MCV username: ").strip()
+    if not username:
+        print("no username given")
+        return 2
+    password = getpass.getpass(f"Password for {username} (input hidden): ")
+    if not password:
+        print("empty password, nothing stored")
+        return 2
+    keyring.set_password(KEYRING_SERVICE, username, password)
+    print(f"stored in the OS keychain as service {KEYRING_SERVICE!r}, user {username!r}")
+    print("leave MCV_PASSWORD empty in .env so the keychain copy is used")
+    return 0
+
+
+def _set_secret(name: str) -> int:
+    """Store a watcher secret (LINE token, LINE user id, Anthropic key) in the OS keychain."""
+    import getpass
+
+    from .watcher import SECRET_NAMES, set_secret
+
+    if name not in SECRET_NAMES:
+        print(f"unknown secret {name!r}; choose one of: {', '.join(SECRET_NAMES)}")
+        return 2
+    value = getpass.getpass(f"{name} (input hidden): ").strip()
+    if not value:
+        print("empty value, nothing stored")
+        return 2
+    set_secret(name, value)
+    print(f"stored {name!r} in the OS keychain")
+    return 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="mcv-mcp", description="MyCourseVille MCP server")
     parser.add_argument(
@@ -54,8 +97,53 @@ def main() -> None:
     parser.add_argument(
         "--full", action="store_true", help="with --selftest, sync every semester"
     )
+    parser.add_argument(
+        "--set-password",
+        action="store_true",
+        help="store your MCV password in the OS keychain (hidden prompt), then exit",
+    )
+    parser.add_argument(
+        "--set-secret",
+        metavar="NAME",
+        help="store a watcher secret in the OS keychain (hidden prompt): anthropic-api-key, "
+        "telegram-bot-token, telegram-chat-id, line-channel-token or line-user-id",
+    )
+    parser.add_argument(
+        "--setup-telegram",
+        action="store_true",
+        help="store your Telegram bot token, confirm your chat and send a test message",
+    )
+    parser.add_argument(
+        "--deploy-alerts",
+        action="store_true",
+        help="deploy the cloud worker: urgent deadline alerts, its own read-only sync, "
+        "the morning brief and the phone connector",
+    )
+    parser.add_argument(
+        "--connector-url",
+        action="store_true",
+        help="print the private address to add to Claude as a custom connector (treat it like a password)",
+    )
     args = parser.parse_args()
 
+    if args.connector_url:
+        from .deadline_alerts import connector_url
+
+        address = connector_url()
+        print(address or "Not deployed yet: run  mcv-mcp --deploy-alerts  first.")
+        sys.exit(0 if address else 2)
+    if args.deploy_alerts:
+        from .deadline_alerts import deploy
+
+        sys.exit(deploy())
+    if args.setup_telegram:
+        from .watcher import setup_telegram
+
+        sys.exit(setup_telegram())
+    if args.set_secret:
+        sys.exit(_set_secret(args.set_secret))
+    if args.set_password:
+        sys.exit(_set_password())
     if args.selftest:
         sys.exit(_selftest(args.full))
 

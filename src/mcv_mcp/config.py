@@ -43,8 +43,24 @@ def _default_state_dir() -> Path:
 
 # Be a polite client: this is a university server and we are one student's personal tool.
 MIN_POLL_MINUTES = 10
-DEFAULT_POLL_MINUTES = 30
+DEFAULT_POLL_MINUTES = 60
 REQUEST_DELAY_SECONDS = 0.4
+
+# Service name for the OS keychain (Windows Credential Manager, macOS Keychain, Secret
+# Service on Linux). `mcv-mcp --set-password` stores the password here.
+KEYRING_SERVICE = "mcv-mcp"
+
+
+def _keyring_password(username: str) -> str:
+    """The password from the OS keychain, or '' if there is none or no backend."""
+    if not username:
+        return ""
+    try:
+        import keyring
+
+        return keyring.get_password(KEYRING_SERVICE, username) or ""
+    except Exception:
+        return ""
 
 
 LOGIN_METHODS = ("itchula", "mcv")
@@ -116,9 +132,13 @@ def load_config(env_file: str | os.PathLike[str] | None = None) -> Config:
     if login_method not in LOGIN_METHODS:
         login_method = "itchula"
 
+    username = os.environ.get("MCV_USERNAME", "").strip()
+    # An explicit MCV_PASSWORD still wins, but the keychain is the recommended home.
+    password = os.environ.get("MCV_PASSWORD", "") or _keyring_password(username)
+
     return Config(
-        username=os.environ.get("MCV_USERNAME", "").strip(),
-        password=os.environ.get("MCV_PASSWORD", ""),
+        username=username,
+        password=password,
         state_dir=state_dir,
         poll_minutes=poll_minutes,
         poll_enabled=poll_enabled,

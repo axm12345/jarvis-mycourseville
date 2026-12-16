@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable
+from urllib.parse import unquote
 
 from bs4 import BeautifulSoup, Tag
 
@@ -514,6 +515,35 @@ def parse_worksheet_description(html: str) -> str:
     if text.strip("- ").lower().startswith("no instruction has been given"):
         return ""
     return text
+
+
+# Instruction attachments worth fetching for an assessment (assignment sheets, lab sheets).
+_ATTACHMENT_EXTENSIONS = (".pdf", ".png", ".jpg", ".jpeg", ".txt", ".docx", ".pptx", ".xlsx", ".ipynb", ".zip")
+
+
+def parse_worksheet_attachments(html: str) -> list[dict[str, str]]:
+    """Files linked from an assignment's instructions: [{'name', 'url'}].
+
+    Only links inside the instruction body are returned. The page's submission slot
+    (`.courseville-attachment-slot`, a file *upload* input) is deliberately ignored:
+    this tool never submits anything.
+    """
+    body = _soup(html).select_one("#courseville-worksheet-instruction-body")
+    if body is None:
+        return []
+    results: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for anchor in body.find_all("a", href=True):
+        url = _absolute_url(anchor["href"])
+        path = url.split("?")[0].lower()
+        if not url or url in seen or not path.endswith(_ATTACHMENT_EXTENSIONS):
+            continue
+        seen.add(url)
+        name = _clean(anchor.get_text(" "))
+        if not name or name.startswith("/"):
+            name = unquote(url.split("?")[0].rsplit("/", 1)[-1])
+        results.append({"name": name, "url": url})
+    return results
 
 
 def parse_grades(html: str, cv_cid: str) -> list[dict[str, Any]]:

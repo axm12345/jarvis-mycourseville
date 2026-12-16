@@ -5,11 +5,18 @@ description = "MCP server for MyCourseVille: assignments, deadlines, materials a
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "mcp>=1.2.0",
-    "httpx>=0.27",
+    # Floors are the first releases without known CVEs as of 2026-11-01 (pip-audit).
+    "mcp>=2.2.0",
+    "httpx>=0.28",
     "beautifulsoup4>=4.12",
     "python-dotenv>=1.0",
-    "pypdf>=4.2",
+    "pypdf>=6.21.4",
+    "keyring>=25.0",
+    "pyjwt>=2.15.0",
+    "httpx2>=2.12.0",
+    "certifi>=2026.10.18",
+    "opentelemetry-api>=1.45.1",
+    "anthropic>=2.3.0",
 ]
 
 [project.optional-dependencies]

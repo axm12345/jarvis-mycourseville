@@ -52,6 +52,47 @@ class NotLoggedIn(MCVError):
     """The session is missing or expired."""
 
 
+class ReadOnlyViolation(MCVError):
+    """A request that could change something on MCV, or that leaves its hosts."""
+
+
+# ------------------------------------------------------------- read-only guard
+#
+# This server must never submit, upload, edit or delete anything. Reads are GETs, except
+# for two AJAX commands MCV only answers over POST, plus the login form itself. Anything
+# else is refused before it leaves the machine. The check runs as an httpx request hook,
+# so it also covers every hop of a redirect.
+
+_MCV_HOST_RE = re.compile(r"^(www\.)?mycourseville\.com$", re.I)
+# Course materials are served from MCV's own S3 bucket(s).
+_MATERIAL_HOST_RE = re.compile(r"^mycourseville[-\w]*\.s3[-.\w]*\.amazonaws\.com$", re.I)
+
+READ_ONLY_AJAX = frozenset({"cvhomepanel_get_filter", "getactivepanelcontent"})
+_LOGIN_PATHS = frozenset({"/api/chulalogin", "/api/login"})
+
+
+def enforce_read_only(request: httpx.Request) -> None:
+    """Raise ReadOnlyViolation unless `request` is a known read (or the login form)."""
+    url = request.url
+    host = url.host or ""
+    if url.scheme != "https":
+        raise ReadOnlyViolation(f"refusing non-HTTPS request to {url}")
+
+    if request.method == "GET":
+        if _MCV_HOST_RE.match(host) or _MATERIAL_HOST_RE.match(host):
+            return
+        raise ReadOnlyViolation(f"refusing request to unexpected host {host!r}")
+
+    if request.method == "POST" and _MCV_HOST_RE.match(host):
+        if url.path in _LOGIN_PATHS:
+            return
+        command = (url.params.get("q") or "").removeprefix("courseville/ajax/")
+        if url.path == "/" and command in READ_ONLY_AJAX:
+            return
+
+    raise ReadOnlyViolation(f"refusing {request.method} {url}: not a read-only request")
+
+
 class MCVClient:
     """A logged-in MyCourseVille session.
 
@@ -75,6 +116,7 @@ class MCVClient:
                 "User-Agent": USER_AGENT,
                 "Accept-Language": "en,th;q=0.9",
             },
+            event_hooks={"request": [enforce_read_only]},
         )
         self._load_cookies()
 
@@ -338,6 +380,18 @@ class MCVClient:
         return self._request(
             "GET", f"{BASE}/?q=courseville/worksheet/{cv_cid}/{item_id}"
         ).text
+
+    def fetch_bytes(self, url: str, max_bytes: int = 20 * 1024 * 1024) -> bytes:
+        """GET one file into memory (an assignment sheet to assess). Read-only guarded."""
+        self.ensure_login()
+        if url.startswith("/"):
+            url = BASE + url
+        response = self._request("GET", url)
+        if response.status_code >= 400:
+            raise MCVError(f"fetch failed ({response.status_code}) for {url}")
+        if len(response.content) > max_bytes:
+            raise MCVError(f"{url} is larger than {max_bytes // (1024 * 1024)} MB, skipped")
+        return response.content
 
     def download(self, url: str, dest: Path) -> Path:
         """Download a course material to `dest`."""
